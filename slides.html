@@ -1,0 +1,650 @@
+<div class="slides">
+
+  <!-- ======================================== -->
+  <!-- 第1部: 導入 -->
+  <!-- ======================================== -->
+
+  <!-- スライド 1: タイトル -->
+  <section class="section-divider">
+    <h1>Claude Codeを<br>安全に使うための<br>セキュリティ基礎</h1>
+    <p style="font-size: 22pt; color: var(--nsk-navy); margin-top: 16px;">
+      新入社員向け — Ubuntu環境でのセキュアな運用
+    </p>
+  </section>
+
+  <!-- スライド 2: なぜこの研修が必要か -->
+  <section>
+    <h2>なぜこの研修が必要か</h2>
+    <div class="content">
+      <p class="lead">Claude Codeから機密情報が漏れるとしたら、どの経路か？</p>
+      <div class="grid-2col">
+        <div>
+          <h3>リスク大：Gitリポジトリ経由</h3>
+          <div class="callout-red">
+            <p>
+              APIキーや機密ファイルが<strong>GitHubにpush</strong>されると、<br>
+              自動クローラーが数分で検出・悪用する。<br>
+              <strong>履歴に残るので削除も困難。</strong>
+            </p>
+          </div>
+        </div>
+        <div>
+          <h3>リスク小：会話データの漏洩</h3>
+          <div class="callout-yellow">
+            <p>
+              Claude TeamsやClaude Proでは<br>
+              <strong>会話データはモデル学習に使用されない</strong>。<br>
+              規約上のリスクは限定的。
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="callout-green">
+        <p>
+          <strong>それでも「念のための対策」が必要な理由：</strong><br>
+          規約は変わりうる。Claude Codeは手元のファイルを広く読める。<br>
+          「見せなくていいものは見せない」習慣が、将来のリスクを防ぐ。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 3: この研修で学ぶこと -->
+  <section>
+    <h2>この研修で学ぶこと</h2>
+    <div class="content">
+      <p class="lead">Git経由の漏洩を防ぐために、具体的な設定と運用を学ぶ。</p>
+      <div class="grid-2col">
+        <div>
+          <h3>今日のテーマ</h3>
+          <ul class="list-lg">
+            <li>Claude Codeは何を読めて、何ができるのか？</li>
+            <li>見せたくないファイルをどう守るか？</li>
+            <li>設定だけで本当に安全か？迂回されないか？</li>
+            <li>APIキーやパスワードの正しい管理方法</li>
+          </ul>
+        </div>
+        <div>
+          <h3>ゴール</h3>
+          <div class="info-card">
+            <p>
+              研修後すぐに<strong>自分の環境で実践できる</strong>セキュリティ設定を身につける。<br>
+              難しい理論より「具体的に何をすればいいか」を重視します。
+            </p>
+          </div>
+          <div class="callout-yellow" style="margin-top: 16px;">
+            <p>
+              <strong>前提：</strong>Claude Teams/Proを使用し、<br>
+              会話データの学習利用はOFFになっていること。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+  <!-- 第2部: 理解編 — Claude Codeの能力と限界 -->
+  <!-- ======================================== -->
+
+  <!-- スライド 4: 基本アクセス権限 -->
+  <section>
+    <h2>Claude Codeの基本的なアクセス権限</h2>
+    <div class="content">
+      <p class="lead">まず「Claude Codeに何ができるのか」を正確に理解しよう。</p>
+      <table class="table-lg">
+        <thead>
+          <tr>
+            <th style="width: 20%;">操作</th>
+            <th style="width: 40%;">範囲</th>
+            <th>補足</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="row-alt">
+            <td class="td-label">書き込み</td>
+            <td>作業ディレクトリとそのサブディレクトリのみ</td>
+            <td>プロジェクト外への書き込みは不可</td>
+          </tr>
+          <tr>
+            <td class="td-label">読み取り</td>
+            <td><strong>制限なし</strong>（プロジェクト外も読める）</td>
+            <td><code>~/.ssh</code> や <code>~/.aws</code> も読める</td>
+          </tr>
+          <tr class="row-alt">
+            <td class="td-label">Bash実行</td>
+            <td>初回はユーザー承認が必要</td>
+            <td>一度許可すると広範に実行可能</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout-yellow">
+        <p>
+          <strong>大原則：自分が読めるものは、Claude Codeも全て読める。</strong><br>
+          Claude Codeは実行ユーザーの権限で動作する。特別な権限昇格はないが、制限もない。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 5: OS権限と他ユーザーのファイル -->
+  <section>
+    <h2>OS権限と他ユーザーのファイル</h2>
+    <div class="content">
+      <p class="lead-sm">Claude Codeは実行ユーザーの権限で動作する。Linuxのファイルパーミッションがそのまま適用される。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>アクセス可否の具体例</h3>
+          <table class="table-md">
+            <thead>
+              <tr>
+                <th>対象</th>
+                <th>読める？</th>
+                <th>理由</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-alt">
+                <td><code>/home/friend/</code></td>
+                <td><strong>不可</strong></td>
+                <td>OSパーミッション（750）で拒否</td>
+              </tr>
+              <tr>
+                <td><code>~/.ssh/</code></td>
+                <td><strong>可能</strong></td>
+                <td>自分のファイルだから</td>
+              </tr>
+              <tr class="row-alt">
+                <td><code>/etc/passwd</code></td>
+                <td><strong>可能</strong></td>
+                <td>全ユーザー読み取り可（644）</td>
+              </tr>
+              <tr>
+                <td><code>/etc/shadow</code></td>
+                <td><strong>不可</strong></td>
+                <td>rootのみ（640）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3>ポイント</h3>
+          <div class="callout-yellow">
+            <p>
+              <strong>OSのパーミッションはClaude Codeにも適用される。</strong><br>
+              他ユーザーのファイルやroot専用ファイルは読めない。
+            </p>
+          </div>
+          <div class="info-card" style="margin-top: 16px;">
+            <p>
+              ただし<strong>自分が読めるファイルはすべて読める</strong>ことに変わりはない。<br>
+              機密ファイルを守るには追加の対策が必要。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 6: 設定ファイルの階層と場所 -->
+  <section>
+    <h2>設定ファイルの階層と場所</h2>
+    <div class="content">
+      <p class="lead-sm">Claude Codeの設定は4つの階層がある。上位の設定が優先される。</p>
+      <table class="table-md">
+        <thead>
+          <tr>
+            <th>設定スコープ</th>
+            <th>ファイルの場所</th>
+            <th class="td-center" style="width: 10%;">優先順位</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="row-alt">
+            <td class="td-label-plain">Managed（管理）</td>
+            <td><code>/etc/claude-code/managed-settings.json</code></td>
+            <td class="td-priority-high">1（最高）</td>
+            <td>組織全体のポリシー。ユーザーが上書き不可</td>
+          </tr>
+          <tr>
+            <td class="td-label-plain">Local（ローカル）</td>
+            <td><code>.claude/settings.local.json</code></td>
+            <td class="td-center">2</td>
+            <td>個人のプロジェクト固有設定（gitignore推奨）</td>
+          </tr>
+          <tr class="row-alt">
+            <td class="td-label-plain">Project（プロジェクト）</td>
+            <td><code>.claude/settings.json</code></td>
+            <td class="td-center">3</td>
+            <td>チーム共有設定。Gitで管理</td>
+          </tr>
+          <tr>
+            <td class="td-label-plain">User（ユーザー）</td>
+            <td><code>~/.claude/settings.json</code></td>
+            <td class="td-center">4（最低）</td>
+            <td>全プロジェクト共通のグローバル設定</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout-green">
+        <p>
+          <strong>新入社員へのおすすめ：</strong>まずは <code>~/.claude/settings.json</code>（User設定）に<br>permissions.denyを書いておけば、全プロジェクトに適用される。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+  <!-- 第3部: 対策編① — 直接アクセスの制御 -->
+  <!-- ======================================== -->
+
+  <!-- スライド 7: 見せたくないファイルの守り方 -->
+  <section>
+    <h2>見せたくないファイルの守り方</h2>
+    <div class="content">
+      <p class="lead-sm">例：Pythonで解析が必要だが、Claude Codeには中身を見せたくないCSVがある。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>方法: permissions.denyでブロック</h3>
+          <pre><code class="language-json">{
+  "permissions": {
+    "deny": [
+      "Read(data/sensitive/*.csv)",
+      "Bash(cat *sensitive*)",
+      "Bash(head *sensitive*)"
+    ]
+  }
+}</code></pre>
+          <p>Claude Codeがファイルを直接読めなくなる。スクリプト作成の支援は引き続き可能。</p>
+        </div>
+        <div>
+          <h3>deny設定のポイント</h3>
+          <ul class="list-lg">
+            <li>Readツールだけでなく<strong>Bash経由のアクセス</strong>も考慮する</li>
+            <li><code>cat</code>, <code>head</code>, <code>grep</code> なども必要に応じてブロック</li>
+            <li>パターン漏れがあると迂回される可能性あり</li>
+          </ul>
+          <div class="callout-yellow" style="margin-top: 16px;">
+            <p>
+              <strong>注意：</strong>permissions.denyは「第一の防御線」。<br>
+              完全な保護には次のスライドで紹介する追加対策が必要。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 8: permissions.denyの迂回リスク -->
+  <section>
+    <h2>permissions.denyの迂回リスク</h2>
+    <div class="content">
+      <p class="lead-sm">結論：<strong>設定の仕方次第では迂回されうる。</strong></p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>迂回の具体例</h3>
+          <div class="callout-red">
+            <p><code>Read(~/.ssh/*)</code> をdenyしても…</p>
+          </div>
+          <pre><code class="language-bash"># これらはBashツール経由なので別途ブロックが必要
+cat ~/.ssh/id_rsa
+python3 -c "print(open('/home/user/.ssh/id_rsa').read())"</code></pre>
+          <p>Readツールのdenyは<strong>Claude Codeの組み込みツールだけ</strong>を制限する。Bash経由のアクセスは別途denyが必要。</p>
+        </div>
+        <div>
+          <h3>対策の比較</h3>
+          <table class="table-md">
+            <thead>
+              <tr>
+                <th>対策</th>
+                <th>迂回リスク</th>
+                <th>手軽さ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-alt">
+                <td class="td-label-plain">permissions.deny</td>
+                <td>パターン漏れの可能性あり</td>
+                <td>簡単</td>
+              </tr>
+              <tr>
+                <td class="td-label-plain">サンドボックス</td>
+                <td>非常に低い（カーネルレベル）</td>
+                <td>簡単</td>
+              </tr>
+              <tr class="row-alt">
+                <td class="td-label-plain">OS専用ユーザー</td>
+                <td>非常に低い</td>
+                <td>やや手間</td>
+              </tr>
+              <tr>
+                <td class="td-label-plain">Docker隔離</td>
+                <td>ほぼゼロ</td>
+                <td>初期構築に手間</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="callout-orange">
+            <p>permissions.denyは<strong>第一の防御線</strong>。確実な保護にはサンドボックスやOSレベルの隔離を組み合わせよう。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 9: サンドボックス -->
+  <section>
+    <h2>サンドボックス — 迂回への根本対策</h2>
+    <div class="content">
+      <div class="grid-2col-md">
+        <div>
+          <h3>有効化の方法</h3>
+          <pre><code class="language-bash"># 必要なパッケージをインストール
+sudo apt-get install bubblewrap socat
+
+# Claude Code内でメニューから有効化
+# → /sandbox コマンドで設定メニューを開く
+# または settings.json で設定</code></pre>
+          <h3 style="margin-top: 16px;">制限される範囲</h3>
+          <ul class="list-lg">
+            <li><strong>ファイルシステム：</strong>書き込みは作業ディレクトリのみ</li>
+            <li><strong>ネットワーク：</strong>全外向き接続がプロキシ経由、許可ドメインのみ通信可</li>
+          </ul>
+        </div>
+        <div>
+          <h3>サンドボックスの対象範囲</h3>
+          <div class="info-card-navy">
+            <p>
+              サンドボックスは主に<strong>Bashツール経由の実行</strong>をOSレベルで封じ込めるもの。
+            </p>
+          </div>
+          <div class="callout-orange">
+            <p>
+              <strong>注意：</strong>Read / Edit / Write などClaude Codeの<strong>組み込みツールはサンドボックスを経由しない</strong>（permissions設定で制御）。
+            </p>
+          </div>
+          <div class="callout-green">
+            <p>
+              <strong>最も効果的な組み合わせ：</strong><br>
+              permissions.deny（組み込みツール制御）<br>
+              + サンドボックス（Bash制御）
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+  <!-- 第4部: 対策編② — 間接リークの制御 -->
+  <!-- ======================================== -->
+
+  <!-- スライド 10: 間接リーク対策 -->
+  <section>
+    <h2>間接リーク対策 — 出力経由の漏洩を防ぐ</h2>
+    <div class="content">
+      <p class="lead-sm">サンドボックスやdenyで直接アクセスを防いでも、<strong>スクリプトの実行結果（stdout）経由でClaudeが機密データを見てしまう</strong>問題がある。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>対策①: PreToolUse Hooksで実行前検閲</h3>
+          <pre><code class="language-json">// settings.json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-sensitive-output.sh"
+          }
+        ]
+      }
+    ]
+  }
+}</code></pre>
+          <p>フックスクリプトで <code>df.head()</code> や <code>print(df)</code> 等のパターンを含むコマンドを<strong>実行前にブロック</strong>できる。</p>
+        </div>
+        <div>
+          <h3>対策②: CLAUDE.mdでルール化</h3>
+          <pre><code class="language-markdown"># CLAUDE.md に記載
+## データ分析ルール
+- 分析結果はoutput/に
+  ファイル出力すること
+- print()で機密データを
+  標準出力に出さないこと
+- 結果確認は
+  「output/result.csvに書き出しました」
+  と報告するだけにすること</code></pre>
+          <div class="callout-yellow" style="margin-top: 12px;">
+            <p>
+              <strong>注意：</strong>CLAUDE.mdはプロンプトレベルの防御。通常利用には実用的だが、完全な保証はない。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 11: 最も確実な間接リーク対策 -->
+  <section>
+    <h2>最も確実な間接リーク対策</h2>
+    <div class="content">
+      <p class="lead">機密性が高い場合の鉄則：<strong>コードだけ書かせて、実行は別ターミナルで行う</strong></p>
+      <div class="grid-2col">
+        <div>
+          <h3>なぜこれが最強なのか</h3>
+          <div class="callout-green">
+            <p>
+              deny設定でファイルの直接読み取りを防いでも、Claudeがスクリプトを実行すると<strong>標準出力経由で機密データを見てしまう</strong>（例：<code>df.head()</code>の結果）。
+            </p>
+          </div>
+          <p style="margin-top: 16px;">
+            実行を分離すれば、<strong>どんな設定漏れがあっても機密データがClaudeに渡らない</strong>。これが唯一の完全な対策。
+          </p>
+        </div>
+        <div>
+          <h3>状況別おすすめ</h3>
+          <table class="table-md">
+            <tbody>
+              <tr class="row-alt">
+                <td class="td-label-plain">通常の開発</td>
+                <td>deny設定 + サンドボックス</td>
+              </tr>
+              <tr>
+                <td class="td-label-plain">機密データの分析</td>
+                <td>deny + Hooks + CLAUDE.md</td>
+              </tr>
+              <tr class="row-alt">
+                <td class="td-label-plain">機密性が非常に高い</td>
+                <td><strong>コードだけ書かせて実行は別ターミナル</strong></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="info-card" style="margin-top: 16px;">
+            <p>
+              Claude Codeには<strong>構造情報だけ</strong>（カラム名など）を伝えてスクリプトを作成してもらい、実行は手動で。最もシンプルかつ確実。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+  <!-- 第5部: 実践編 — APIキー管理とGit対策 -->
+  <!-- ======================================== -->
+
+  <!-- スライド 12: APIキー管理① direnv -->
+  <section>
+    <h2>APIキーの安全な管理① — direnv</h2>
+    <div class="content">
+      <p class="lead-sm"><code>.env</code> ファイルにAPIキーを直接書くのはNG。ディレクトリ単位で環境変数を自動管理しよう。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>セットアップと使い方</h3>
+          <pre><code class="language-bash"># インストール
+sudo apt-get install direnv
+
+# シェルに連携を追加（~/.bashrc の末尾）
+eval "$(direnv hook bash)"
+
+# プロジェクトに .envrc を作成
+echo 'export ANTHROPIC_API_KEY="sk-ant-..."' > .envrc
+
+# 承認（変更のたびに必要）
+direnv allow
+
+# ディレクトリ移動で自動ロード/アンロード
+cd your-project   # → 変数が自動ロード
+cd ..             # → 変数が自動アンロード</code></pre>
+        </div>
+        <div>
+          <h3>セキュリティのポイント</h3>
+          <ul class="list-lg">
+            <li><code>.envrc</code> は<strong>絶対にGitにコミットしない</strong></li>
+            <li>グローバルな <code>.gitignore</code> で除外設定：</li>
+          </ul>
+          <pre><code class="language-bash"># グローバルgitignoreに追加
+echo ".envrc" >> ~/.gitignore_global
+git config --global core.excludesfile \
+  ~/.gitignore_global</code></pre>
+          <div class="callout-green">
+            <p>
+              ディレクトリを抜けると変数は<strong>自動的に消える</strong>。別プロジェクトのClaude Codeセッションが機密情報を継承しない。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 13: APIキー管理② secret-tool -->
+  <section>
+    <h2>APIキーの安全な管理② — secret-tool</h2>
+    <div class="content">
+      <p class="lead-sm">さらに安全に：APIキーをOSのキーリング（金庫）に保存し、ファイルには一切書かない。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>保存と取得のコマンド</h3>
+          <pre><code class="language-bash"># APIキーをキーリングに保存（初回のみ）
+secret-tool store \
+  --label="Anthropic API Key" \
+  service anthropic user developer
+# → パスワード入力プロンプトが表示される
+
+# .envrc から取得（direnvと組み合わせ）
+export ANTHROPIC_API_KEY=$( \
+  secret-tool lookup \
+    service anthropic \
+    user developer \
+)</code></pre>
+        </div>
+        <div>
+          <h3>なぜこれが安全なのか</h3>
+          <ul class="list-lg">
+            <li>APIキーは<strong>メモリ上にのみ</strong>存在する</li>
+            <li>ディスク上のファイルに<strong>平文で書き込まれない</strong></li>
+            <li><code>export</code> コマンドを直接打たないので<strong>シェル履歴に残らない</strong></li>
+            <li>GNOMEキーリングが暗号化して管理</li>
+          </ul>
+          <div class="callout-yellow">
+            <p>
+              <strong>最強の組み合わせ：direnv + secret-tool</strong><br>
+              .envrc 内で secret-tool を呼び出せば、ファイルにもシェル履歴にもキーが残らない。
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- スライド 14: Gitleaks -->
+  <section>
+    <h2>コミット前の最終防波堤 — Gitleaks</h2>
+    <div class="content">
+      <p class="lead-sm">うっかりAPIキーをコミットしてしまうのを自動で防ぐ。</p>
+      <div class="grid-2col-md">
+        <div>
+          <h3>セットアップ</h3>
+          <pre><code class="language-bash"># インストール
+sudo apt-get install gitleaks
+
+# プリコミットフックとして設定
+# .pre-commit-config.yaml に追加:
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks</code></pre>
+          <p>これで <code>git commit</code> のたびに自動スキャンが走り、APIキーのパターンが検出されるとコミットがブロックされる。</p>
+        </div>
+        <div>
+          <h3>なぜ必要か</h3>
+          <div class="callout-red">
+            <p>
+              Gitは<strong>「追記専用」</strong>のデータモデル。一度コミットされたシークレットは、最新版から削除しても<strong>履歴に残り続ける</strong>。
+            </p>
+          </div>
+          <ul class="list-lg">
+            <li>Claude CodeはGit履歴を遡ってシークレットを発見しうる</li>
+            <li>公開リポジトリなら外部の攻撃者にも見える</li>
+            <li>履歴からの完全削除は非常に手間がかかる</li>
+          </ul>
+          <div class="callout-green">
+            <p><strong>「コミットさせない」のが最も確実な防御。</strong></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================== -->
+  <!-- 第6部: まとめ -->
+  <!-- ======================================== -->
+
+  <!-- スライド 15: まとめ -->
+  <section>
+    <h2>まとめ — 今日から実践する4つのこと</h2>
+    <div class="content">
+      <div class="grid-2col">
+        <div class="summary-card">
+          <h3>① アクセス制御を設定する</h3>
+          <p>
+            <code>permissions.deny</code> で機密ファイルをブロック +<br>
+            <strong>サンドボックスを常時ON</strong>にしてBash経由のアクセスも防ぐ。
+          </p>
+        </div>
+        <div class="summary-card">
+          <h3>② 間接リークにも備える</h3>
+          <p>
+            <strong>Hooks</strong>で危険なコマンドを事前ブロック。<strong>CLAUDE.md</strong>で出力ルールを定義。<br>
+            機密性が高ければ<strong>実行は別ターミナル</strong>で。
+          </p>
+        </div>
+        <div class="summary-card">
+          <h3>③ APIキーを正しく管理する</h3>
+          <p>
+            <code>.env</code> に直接書かない。<br>
+            <strong>direnv + secret-tool</strong> でファイルにもシェル履歴にも残さない。
+          </p>
+        </div>
+        <div class="summary-card">
+          <h3>④ Gitleaksを入れる</h3>
+          <p>
+            プリコミットフックで<strong>うっかりコミットを自動ブロック</strong>。<br>
+            一度入った秘密は消せない。
+          </p>
+        </div>
+      </div>
+      <div class="callout-yellow">
+        <p>
+          Claude Codeは<strong>優秀だけど何でも読める実習生</strong>。<br>
+          見せたくないものには鍵をかけよう。直接アクセスだけでなく<strong>出力経由のリーク</strong>にも注意。
+        </p>
+      </div>
+    </div>
+  </section>
+
+</div>

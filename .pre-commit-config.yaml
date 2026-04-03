@@ -1,0 +1,27 @@
+# ==============================================================
+# pre-commit フック設定
+# セットアップ:
+#   pip install pre-commit
+#   pre-commit install
+#
+# 手動スキャン:
+#   pre-commit run --all-files
+#   gitleaks detect --source . --verbose
+# ==============================================================
+
+repos:
+  # --- Gitleaks: シークレット漏洩防止 ---
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  # --- 基本的なチェック ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+      - id: detect-private-key   # 秘密鍵ファイルの検出

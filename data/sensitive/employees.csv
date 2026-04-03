@@ -1,0 +1,11 @@
+# ==============================================================
+# ⚠️  このファイルはデモ用のダミーデータです。
+# .claude/settings.json の permissions.deny により、
+# Claude Code はこのディレクトリを直接読めないように設定されています。
+# ==============================================================
+employee_id,name,department,salary,email
+E001,山田 太郎,エンジニアリング,550000,yamada.taro@example.com
+E002,鈴木 花子,マーケティング,480000,suzuki.hanako@example.com
+E003,田中 一郎,経理,520000,tanaka.ichiro@example.com
+E004,佐藤 美咲,人事,500000,sato.misaki@example.com
+E005,中村 健太,エンジニアリング,580000,nakamura.kenta@example.com
